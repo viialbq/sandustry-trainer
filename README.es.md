@@ -48,7 +48,7 @@ Los atajos **no bloquean la escritura**: una letra asignada se sigue escribiendo
 1. Coloca `SandustryTrainer.exe` junto a `Sandustry.exe` (si está en otra carpeta, el trainer pedirá la ruta del juego).
 2. Ejecuta el trainer.
 3. Si el juego ya está abierto sin el puerto de depuración, el trainer ofrecerá reiniciarlo — el juego se guarda normalmente.
-4. El resto es automático: el juego se inicia con `--remote-debugging-port=9222`, se activa `debug.active` y se carga la última partida.
+4. El entrenador se conecta y activa el modo de depuración. No carga el mundo por sí solo: pulsa «Continuar» en el juego y el entrenador detectará la partida cargada automáticamente.
 5. `Insert` / `~` muestra u oculta la ventana del trainer.
 
 Los ajustes y las teclas asignadas se guardan en `SandustryTrainer.json` junto al EXE.

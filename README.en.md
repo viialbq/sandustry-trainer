@@ -48,7 +48,7 @@ Hotkeys **do not block typing**: a bound letter is still typed normally. An acti
 1. Put `SandustryTrainer.exe` next to `Sandustry.exe` (if it is elsewhere, the trainer will ask for the game path).
 2. Launch the trainer.
 3. If the game is already running without the debugging port, the trainer offers to restart it — the game saves normally.
-4. Everything else is automatic: the game starts with `--remote-debugging-port=9222`, `debug.active` is enabled, and the latest save is loaded.
+4. The trainer connects and enables debug mode. It does not load the world by itself: click Continue in the game and the trainer will pick up the loaded world automatically.
 5. `Insert` / `~` toggles the trainer window.
 
 Settings and key bindings are stored in `SandustryTrainer.json` next to the EXE.

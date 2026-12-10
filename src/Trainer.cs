@@ -354,6 +354,7 @@ namespace SandustryTrainer
         string _exePath;
         bool _busy;
         bool _polling;
+        bool _reinit;
         bool _suppressChecks;
 
         Settings _settings;
@@ -1209,24 +1210,6 @@ namespace SandustryTrainer
             await RefreshResourcesFromGame();
 
             int scene = await GetScene();
-            if (scene != 4)
-            {
-                Log("Игра на главном меню — загружаю последнее сохранение…", C_MUTED);
-                if (await ClickContinue())
-                {
-                    Log("Сохранение загружается…", C_MUTED);
-                    if (await WaitForWorldAndInit(60000))
-                    {
-                        scene = 4;
-                        Log("Мир загружен.", C_GREEN);
-                    }
-                }
-                else
-                {
-                    Log("Кнопка «Продолжить» не найдена — выберите сохранение вручную.", C_GOLD);
-                }
-            }
-
             if (scene == 4)
             {
                 SetStatus("●  Подключено · мир загружен", C_GREEN);
@@ -1234,6 +1217,7 @@ namespace SandustryTrainer
             }
             else
             {
+                Log("Игра на главном меню — загрузите сохранение вручную (кнопка «Продолжить»).", C_MUTED);
                 SetStatus("●  Подключено · главное меню", C_GOLD);
             }
             return true;
@@ -1270,61 +1254,6 @@ namespace SandustryTrainer
                 return true;
             }
             catch { ResetConnection(); return false; }
-        }
-
-        async Task<bool> ClickContinue()
-        {
-            const string js =
-                "(()=>{const n=Array.from(document.querySelectorAll('div,button,span'));" +
-                "let e=n.find(x=>x.children.length===0&&x.textContent.trim()==='Продолжить');" +
-                "if(!e)e=n.find(x=>x.textContent.trim()==='Продолжить');" +
-                "if(!e)return '0';" +
-                "let c=e;for(let i=0;i<6&&c;i++){const k=typeof c.className==='string'?c.className:'';" +
-                "if(c.tagName==='BUTTON'||/cursor-pointer|w-60/.test(k)){c.click();return '1';}c=c.parentElement;}" +
-                "e.click();return '1';})()";
-            for (int i = 0; i < 25; i++)
-            {
-                if (await EnsureConnected())
-                {
-                    try
-                    {
-                        string r = await _cdp.EvalAsync(js, false, 4000);
-                        if (r == "1") { Log("Нажата кнопка «Продолжить».", C_MUTED); return true; }
-                    }
-                    catch { ResetConnection(); }
-                }
-                await Task.Delay(1000);
-            }
-            return false;
-        }
-
-        async Task<bool> WaitForWorldAndInit(int timeoutMs)
-        {
-            int waited = 0;
-            bool inited = false;
-            while (waited < timeoutMs)
-            {
-                if (await EnsureConnected())
-                {
-                    if (await GetScene() == 4)
-                    {
-                        if (!inited)
-                        {
-                            try
-                            {
-                                string br = await _cdp.EvalAsync(_bootstrap, true, 30000);
-                                Log("Инициализация: " + Short(br), C_MUTED);
-                                inited = true;
-                            }
-                            catch { }
-                        }
-                        if (inited) return true;
-                    }
-                }
-                await Task.Delay(900);
-                waited += 900;
-            }
-            return false;
         }
 
         bool LaunchGame()
@@ -1537,12 +1466,46 @@ namespace SandustryTrainer
                     int scene = d.ContainsKey("scene") && d["scene"] != null ? Convert.ToInt32(d["scene"]) : -1;
                     bool cheat = d.ContainsKey("cheat") && ToBool(d["cheat"]);
                     if (scene == 4 && cheat) SetStatus("●  Подключено · мир загружен", C_GREEN);
-                    else if (scene == 4) SetStatus("●  Подключено · инициализация…", C_GOLD);
+                    else if (scene == 4)
+                    {
+                        SetStatus("●  Подключено · инициализация…", C_GOLD);
+                        if (!_reinit) await ReinitAfterWorldLoad();
+                    }
                     else if (scene > 0) SetStatus("●  Подключено · главное меню", C_GOLD);
                 }
             }
             catch { }
             finally { _polling = false; }
+        }
+
+        async Task ReinitAfterWorldLoad()
+        {
+            if (_reinit) return;
+            _reinit = true;
+            try
+            {
+                await Task.Delay(1200);
+                if (!await EnsureConnected()) return;
+                if (await GetScene() != 4) return;
+                string ready = await _cdp.EvalAsync("window.__cheat&&window.__cheat.ready&&window.__cheat.version===2?'1':'0'", false, 5000);
+                if (ready != "1")
+                {
+                    string br = await _cdp.EvalAsync(_bootstrap, true, 30000);
+                    var bd = _js.DeserializeObject(br) as Dictionary<string, object>;
+                    bool ok = bd != null && bd.ContainsKey("ok") && ToBool(bd["ok"]);
+                    if (!ok)
+                    {
+                        Log("Мир ещё загружается, инициализация повторится…", C_MUTED);
+                        return;
+                    }
+                    Log("Мир загружен. Инициализация: " + Short(br), C_GREEN);
+                }
+                await RefreshResourcesFromGame();
+                SetStatus("●  Подключено · мир загружен", C_GREEN);
+                await RunTick(true);
+            }
+            catch (Exception e) { Log("Инициализация мира: " + e.Message, C_MUTED); }
+            finally { _reinit = false; }
         }
 
         static Color ResultColor(string r)
